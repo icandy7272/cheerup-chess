@@ -1,16 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Chess} from 'chess.js';
-import {branchFen,canBranch,lichessPlayUrl,lichessAnalysisUrl} from '../src/lichess.js';
+import {branchFen,canBranch,lichessAnalysisUrl,analysisAction} from '../src/lichess.js';
 import {moveEntry} from '../src/history.js';
 import {PuzzleRunner} from '../src/runner.js';
 import {puzzles} from '../src/content.js';
 
 const start='r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3';
-
-test('play-with-computer link carries the encoded FEN and opens the AI dialog',()=>{
- assert.equal(lichessPlayUrl(start),'https://lichess.org/?fen=r1bqkbnr%2Fpppp1ppp%2F2n5%2F4p3%2F4P3%2F5N2%2FPPPP1PPP%2FRNBQKB1R%20w%20KQkq%20-%202%203#ai');
-});
 
 test('analysis link uses underscores and the solver orientation',()=>{
  assert.equal(lichessAnalysisUrl(start,'w'),'https://lichess.org/analysis/r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R_w_KQkq_-_2_3?color=white');
@@ -49,4 +45,16 @@ test('every built-in full-board puzzle can branch from its start and its wrong-m
   const after=new Chess(result.move.after);
   assert.equal(canBranch(p,result.move.after),!(after.isCheckmate()||after.isStalemate()||after.isInsufficientMaterial()),p.id);
  }
+});
+
+test('analysis action labels follow what the board shows',()=>{
+ const p={fen:start},chess=new Chess(start);
+ const good=moveEntry(chess.move('Bc4'),'good'),reply=moveEntry(chess.move('Nf6'),'reply');
+ assert.equal(analysisAction({puzzle:{...p,diagram:true},fen:start,reviewed:null}),null);
+ assert.deepEqual(analysisAction({puzzle:p,fen:start,reviewed:null}),{label:'电脑分析',url:lichessAnalysisUrl(start,'w')});
+ assert.deepEqual(analysisAction({puzzle:p,fen:good.after,reviewed:good}),{label:'看电脑怎么应',url:lichessAnalysisUrl(good.after,'w')});
+ assert.equal(analysisAction({puzzle:p,fen:reply.after,reviewed:reply}).label,'电脑分析');
+ const black={fen:'4k3/8/8/8/8/8/4P3/4K3 b - - 0 1'};
+ assert.match(analysisAction({puzzle:black,fen:black.fen,reviewed:null}).url,/color=black$/);
+ assert.deepEqual(analysisAction({puzzle:p,fen:'7k/6Q1/6K1/8/8/8/8/8 b - - 0 1',reviewed:null}),{label:'已结束',url:null});
 });

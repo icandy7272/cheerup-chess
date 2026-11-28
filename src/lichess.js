@@ -21,11 +21,9 @@ export const lichessPractice=[
  {related:false,note:'综合题不提前告诉你主题，可以练习把不同小妙招连接起来。',links:[link('','综合战术')]}
 ];
 
-// Continue from a practice position on Lichess (parent-triggered; sends only the FEN).
-// Routes verified against lila: `/?fen=…#ai` (editor's "play with computer") and `/analysis/*fen`.
+// Analyse a practice position on Lichess (parent-triggered; sends only the FEN).
+// Route verified against lila `conf/routes`: `/analysis/*fen` with spaces as underscores.
 const LICHESS='https://lichess.org';
-/** @param {string} fen @returns {string} */
-export const lichessPlayUrl=fen=>`${LICHESS}/?fen=${encodeURIComponent(fen)}#ai`;
 /** @param {string} fen @param {'w'|'b'} color solver side, used for board orientation @returns {string} */
 export const lichessAnalysisUrl=(fen,color)=>`${LICHESS}/analysis/${fen.replaceAll(' ','_')}?color=${color==='b'?'black':'white'}`;
 /**
@@ -45,4 +43,15 @@ export function canBranch(puzzle,fen){
  if(puzzle.diagram||!validateFen(fen).ok)return false;
  const chess=new Chess(fen);
  return !(chess.isCheckmate()||chess.isStalemate()||chess.isInsufficientMaterial());
+}
+/**
+ * Top-bar analysis button: null hides it (5×5 diagrams); url null means a finished position.
+ * Reviewing the solver's correct move shows the position before the book reply.
+ * @param {{puzzle:{fen:string,diagram?:boolean},fen:string,reviewed:{verdict:string}|null}} state
+ * @returns {{label:string,url:string|null}|null}
+ */
+export function analysisAction({puzzle,fen,reviewed}){
+ if(puzzle.diagram)return null;
+ if(!canBranch(puzzle,fen))return {label:'已结束',url:null};
+ return {label:reviewed?.verdict==='good'?'看电脑怎么应':'电脑分析',url:lichessAnalysisUrl(fen,puzzle.fen.split(' ')[1]==='b'?'b':'w')};
 }
