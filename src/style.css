@@ -97,3 +97,10 @@
  .play-shell .coach-actions{padding:8px 16px}.play-shell .win-stars{font-size:27px;margin:6px 0}
  .play-shell .feedback{margin:8px 0;padding:8px 10px}
 }
+.branch-panel{margin:0 0 14px;border:1px dashed var(--line,#dfdfd4);border-radius:12px;padding:10px 12px;font-size:14px}
+.branch-panel summary{cursor:pointer;font-weight:600;color:#55594f}
+.branch-panel p{margin:8px 0}
+.branch-links{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.branch-links a{display:inline-flex;align-items:center;min-height:44px;text-decoration:none}
+.branch-links a.is-disabled{pointer-events:none;opacity:.45}
+.branch-note{font-size:12px;color:var(--muted,#788275);margin:8px 0 0}

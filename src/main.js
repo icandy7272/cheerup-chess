@@ -10,6 +10,7 @@ import {renderBoard,glyphs} from './board.js';
 import {parsePuzzleFile,validatePuzzles} from './import.js';
 import {loadState,saveState,recordMistake,recordResult,reviewQueue,parseBackup,emptyState,STORAGE_KEY,serializeBackup} from './storage.js';
 import {recordingFen} from './editor.js';
+import {branchFen,canBranch,lichessPlayUrl,lichessAnalysisUrl} from './lichess.js';
 import {createPosition} from './position.js';
 import './style.css';
 const app=document.querySelector('#app');
@@ -50,9 +51,19 @@ function chapterPage(id){const ch=chapters.find(c=>c.id===id);if(!ch)return go('
 function startPuzzle(id){play?.controller?.abort();play?.board?.destroy();const p=allPuzzles().find(p=>p.id===id);if(!p)return go('map');play={p,runner:new PuzzleRunner(p),selected:null,entries:[],reviewIndex:null,annotation:null,stage:'move',mistakes:0,hints:0,message:'轮到你啦，点击或拖动棋子开始。',lastMove:null,hintShown:[],saved:false};playPage();}
 function moveHistory(x){
  const cell=index=>{if(index===undefined)return '<span class="move-empty">…</span>';const e=x.entries[index];return `<button class="move-cell ${e.verdict} ${(x.reviewIndex===index||(x.reviewIndex===null&&index===x.entries.length-1))?'active':''}" data-move-index="${index}" ${x.busy?'disabled':''} aria-label="${e.turn}${e.color==='w'?'白方':'黑方'} ${esc(e.san)} ${e.verdict==='good'?'正确':e.verdict==='fail'?'未符合本题答案':'对手应手'}"><span>${esc(figurineSan(e.san))}</span><b>${e.verdict==='good'?'✓':e.verdict==='fail'?'✗':''}</b></button>`;};
- return `<section class="move-history" aria-label="行棋记录"><div class="history-heading"><strong>行棋记录</strong><small>${x.reviewIndex!==null?'正在回看 · 棋盘暂停走棋':'点走法可回看'}</small></div><div class="move-table"><div class="move-header"><span>回合</span><span>白方</span><span>黑方</span></div>${historyRows(x.entries).map(row=>`<div class="move-row"><span class="move-number">${row.turn}</span>${cell(row.white)}${cell(row.black)}</div>`).join('')||'<p class="history-empty">走出第一步，这里就会记下来。</p>'}</div><div class="history-controls"><button data-history="first" aria-label="回看初始局面" ${x.busy||!x.entries.length?'disabled':''}>|‹</button><button data-history="prev" aria-label="回看上一步" ${x.busy||!x.entries.length||x.reviewIndex===-1?'disabled':''}>‹</button><button data-history="next" aria-label="回看下一步" ${x.busy||x.reviewIndex===null?'disabled':''}>›</button><button data-history="live" ${x.busy||x.reviewIndex===null?'disabled':''}>回到当前棋局</button></div></section>`;
+ return `<section class="move-history" aria-label="行棋记录"><div class="history-heading"><strong>行棋记录</strong><small>${x.reviewIndex!==null?'正在回看 · 棋盘暂停走棋':'点走法可回看'}</small></div><div class="move-table"><div class="move-header"><span>回合</span><span>白方</span><span>黑方</span></div>${historyRows(x.entries).map(row=>`<div class="move-row"><span class="move-number">${row.turn}</span>${cell(row.white)}${cell(row.black)}</div>`).join('')||'<p class="history-empty">走出第一步，这里就会记下来。</p>'}</div><div class="history-controls"><button data-history="first" aria-label="回看初始局面" ${x.busy||!x.entries.length?'disabled':''}>|‹</button><button data-history="prev" aria-label="回看上一步" ${x.busy||!x.entries.length||x.reviewIndex===-1?'disabled':''}>‹</button><button data-history="next" aria-label="回看下一步" ${x.busy||x.reviewIndex===null?'disabled':''}>›</button><button data-history="live" ${x.busy||x.reviewIndex===null?'disabled':''}>回到当前棋局</button></div></section>${branchPanel(x)}`;
+}
+function branchPanel(x){
+ if(x.p.diagram)return '';
+ const fen=branchFen({puzzleFen:x.p.fen,entries:x.entries,reviewIndex:x.reviewIndex,liveFen:x.displayFen??x.runner.chess.fen()});
+ const solver=createPosition(x.p).turn(),reviewed=x.reviewIndex!==null&&x.reviewIndex>=0?x.entries[x.reviewIndex]:null;
+ const off=x.busy?' aria-disabled="true" tabindex="-1"':'';
+ const body=canBranch(x.p,fen)?`<p>在新标签页打开 Lichess，只发送棋盘上正在显示的局面。在对局框里选择执${solver==='w'?'白':'黑'}方。</p><div class="branch-links"><a class="secondary ${x.busy?'is-disabled':''}" href="${esc(lichessPlayUrl(fen))}" target="_blank" rel="noopener noreferrer"${off}>${reviewed?.verdict==='good'?'让电脑来应这一步':'从这里和电脑下'} ↗</a><a class="text-btn ${x.busy?'is-disabled':''}" href="${esc(lichessAnalysisUrl(fen,solver))}" target="_blank" rel="noopener noreferrer"${off}>看电脑分析 ↗</a></div><p class="branch-note">想换掉书上的应手：在上面的行棋记录里点孩子走的那一步，再点“让电脑来应这一步”。</p>`:'<p>这个局面已经分出结果，不能接着下了。可以在行棋记录里点前面的某一步试试。</p>';
+ return `<details class="branch-panel" ${x.branchOpen?'open':''}><summary>大人用 · 去 Lichess 和电脑接着下</summary>${body}</details>`;
 }
 function bindMoveHistory(x){
+ const panel=app.querySelector('.branch-panel');if(panel)panel.ontoggle=()=>{x.branchOpen=panel.open;};
+ app.querySelectorAll('.branch-links a').forEach(a=>a.onclick=event=>{if(x.busy)event.preventDefault();});
  app.querySelectorAll('[data-move-index]').forEach(b=>b.onclick=()=>{if(x.busy)return;x.reviewIndex=Number(b.dataset.moveIndex);x.selected=null;playPage();});
  app.querySelectorAll('[data-history]').forEach(b=>b.onclick=()=>{if(x.busy)return;
   const action=b.dataset.history;

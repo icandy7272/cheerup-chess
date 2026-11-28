@@ -1,3 +1,4 @@
+import {Chess,validateFen} from 'chess.js';
 // Theme destinations verified against https://lichess.org/training/themes.
 // Related topics are explicitly distinguished from a chapter-equivalent theme.
 const link=(theme,label)=>({url:'https://lichess.org/training'+(theme?'/'+theme:''),label});
@@ -19,3 +20,29 @@ export const lichessPractice=[
  {related:true,note:'这里练争取均势或和棋，不是专门的长将、长捉题库。',links:[link('equality','相关练习：争取均势与和棋')]},
  {related:false,note:'综合题不提前告诉你主题，可以练习把不同小妙招连接起来。',links:[link('','综合战术')]}
 ];
+
+// Continue from a practice position on Lichess (parent-triggered; sends only the FEN).
+// Routes verified against lila: `/?fen=…#ai` (editor's "play with computer") and `/analysis/*fen`.
+const LICHESS='https://lichess.org';
+/** @param {string} fen @returns {string} */
+export const lichessPlayUrl=fen=>`${LICHESS}/?fen=${encodeURIComponent(fen)}#ai`;
+/** @param {string} fen @param {'w'|'b'} color solver side, used for board orientation @returns {string} */
+export const lichessAnalysisUrl=(fen,color)=>`${LICHESS}/analysis/${fen.replaceAll(' ','_')}?color=${color==='b'?'black':'white'}`;
+/**
+ * The position currently shown: a reviewed move, the start (-1), or the live board (null).
+ * @param {{puzzleFen:string,entries:{after:string}[],reviewIndex:number|null,liveFen:string}} state
+ * @returns {string}
+ */
+export function branchFen({puzzleFen,entries,reviewIndex,liveFen}){
+ if(reviewIndex===null)return liveFen;
+ return reviewIndex<0?puzzleFen:entries[reviewIndex].after;
+}
+/**
+ * Only full-board, legal, unfinished positions are worth continuing.
+ * @param {{diagram?:boolean}} puzzle @param {string} fen @returns {boolean}
+ */
+export function canBranch(puzzle,fen){
+ if(puzzle.diagram||!validateFen(fen).ok)return false;
+ const chess=new Chess(fen);
+ return !(chess.isCheckmate()||chess.isStalemate()||chess.isInsufficientMaterial());
+}
