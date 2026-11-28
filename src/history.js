@@ -24,3 +24,11 @@ export function historyRows(entries){
   else rows.push({turn:entry.turn,[entry.color==='w'?'white':'black']:index});
  });return rows;
 }
+/**
+ * Selecting the latest move whose position is already on the live board is not a review:
+ * return null (live) so play continues without an extra "回到当前棋局" tap.
+ * @param {number|null} index @param {{after:string}[]} entries @param {string} liveFen @returns {number|null}
+ */
+export function reviewTarget(index,entries,liveFen){
+ return index!==null&&index===entries.length-1&&entries[index].after===liveFen?null:index;
+}

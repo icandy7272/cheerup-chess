@@ -1,5 +1,5 @@
 import {puzzleDifficulty,chapterPuzzles as orderedChapterPuzzles} from './difficulty.js';
-import {moveEntry,historyRows,figurineSan} from './history.js';
+import {moveEntry,historyRows,figurineSan,reviewTarget} from './history.js';
 import {mergeLibrary,guidingQuestion,loadSharedPuzzles} from './library.js';
 import {lessonBoard,moveDuration} from './lesson-board.js';
 import {playSequence,waitForMove,retryDuration} from './playback.js';
@@ -51,26 +51,35 @@ function chapterPage(id){const ch=chapters.find(c=>c.id===id);if(!ch)return go('
 function startPuzzle(id){play?.controller?.abort();play?.board?.destroy();const p=allPuzzles().find(p=>p.id===id);if(!p)return go('map');play={p,runner:new PuzzleRunner(p),selected:null,entries:[],reviewIndex:null,annotation:null,stage:'move',mistakes:0,hints:0,message:'轮到你啦，点击或拖动棋子开始。',lastMove:null,hintShown:[],saved:false};playPage();}
 function moveHistory(x){
  const cell=index=>{if(index===undefined)return '<span class="move-empty">…</span>';const e=x.entries[index];return `<button class="move-cell ${e.verdict} ${(x.reviewIndex===index||(x.reviewIndex===null&&index===x.entries.length-1))?'active':''}" data-move-index="${index}" ${x.busy?'disabled':''} aria-label="${e.turn}${e.color==='w'?'白方':'黑方'} ${esc(e.san)} ${e.verdict==='good'?'正确':e.verdict==='fail'?'未符合本题答案':'对手应手'}"><span>${esc(figurineSan(e.san))}</span><b>${e.verdict==='good'?'✓':e.verdict==='fail'?'✗':''}</b></button>`;};
- return `<section class="move-history" aria-label="行棋记录"><div class="history-heading"><strong>行棋记录</strong><small>${x.reviewIndex!==null?'正在回看 · 棋盘暂停走棋':(x.p.diagram?'点走法可回看':'点走法可回看，右上角🔍可电脑分析')}</small></div><div class="move-table"><div class="move-header"><span>回合</span><span>白方</span><span>黑方</span></div>${historyRows(x.entries).map(row=>`<div class="move-row"><span class="move-number">${row.turn}</span>${cell(row.white)}${cell(row.black)}</div>`).join('')||'<p class="history-empty">走出第一步，这里就会记下来。</p>'}</div><div class="history-controls"><button data-history="first" aria-label="回看初始局面" ${x.busy||!x.entries.length?'disabled':''}>|‹</button><button data-history="prev" aria-label="回看上一步" ${x.busy||!x.entries.length||x.reviewIndex===-1?'disabled':''}>‹</button><button data-history="next" aria-label="回看下一步" ${x.busy||x.reviewIndex===null?'disabled':''}>›</button><button data-history="live" ${x.busy||x.reviewIndex===null?'disabled':''}>回到当前棋局</button></div></section>`;
+ return `<section class="move-history" aria-label="行棋记录"><div class="history-heading"><strong>行棋记录</strong><small>${x.reviewIndex!==null?'正在回看 · 点棋盘可回到当前':(x.p.diagram?'点走法可回看':'点走法可回看，右上角🔍可电脑分析')}</small></div><div class="move-table"><div class="move-header"><span>回合</span><span>白方</span><span>黑方</span></div>${historyRows(x.entries).map(row=>`<div class="move-row"><span class="move-number">${row.turn}</span>${cell(row.white)}${cell(row.black)}</div>`).join('')||'<p class="history-empty">走出第一步，这里就会记下来。</p>'}</div><div class="history-controls"><button data-history="first" aria-label="回看初始局面" ${x.busy||!x.entries.length?'disabled':''}>|‹</button><button data-history="prev" aria-label="回看上一步" ${x.busy||!x.entries.length||x.reviewIndex===-1?'disabled':''}>‹</button><button data-history="next" aria-label="回看下一步" ${x.busy||x.reviewIndex===null?'disabled':''}>›</button><button data-history="live" ${x.busy||x.reviewIndex===null?'disabled':''}>回到当前棋局</button></div></section>`;
 }
 function analysisSlot(x){
  const fen=branchFen({puzzleFen:x.p.fen,entries:x.entries,reviewIndex:x.reviewIndex,liveFen:x.displayFen??x.runner.chess.fen()});
- const reviewed=x.reviewIndex!==null&&x.reviewIndex>=0?x.entries[x.reviewIndex]:null;
+ const latest=x.entries.at(-1),reviewed=x.reviewIndex===null?(latest?.after===fen?latest:null):x.reviewIndex>=0?x.entries[x.reviewIndex]:null;
  const action=analysisAction({puzzle:x.p,fen,reviewed});
  if(!action)return '<span class="analysis-slot"></span>';
  if(!action.url)return `<span class="analysis-slot"><span class="text-btn analysis-link is-disabled" aria-disabled="true" title="这个局面已经结束；点行棋记录里的某一步再分析">🔍 ${action.label}</span></span>`;
  const off=x.busy?' is-disabled" aria-disabled="true" tabindex="-1':'';
  return `<span class="analysis-slot"><a class="text-btn analysis-link${off}" href="${esc(action.url)}" target="_blank" rel="noopener noreferrer" title="大人用：在 Lichess 新标签页分析棋盘上正在显示的局面（电脑会直接显示答案）" aria-label="大人用：${action.label}，在 Lichess 新标签页打开"><span class="analysis-full">🔍 ${action.label} ↗</span><span class="analysis-short" aria-hidden="true">🔍↗</span></a></span>`;
 }
+// While reviewing, the board is locked; the first tap on it returns to the live game.
+// Capture-phase listeners stop Chessground from also treating that tap as a selection.
+function bindReviewExit(x){
+ const exit=event=>{if(play!==x||x.reviewIndex===null||x.busy)return;
+  event.preventDefault();event.stopPropagation();
+  x.reviewIndex=null;x.selected=null;if(!x.runner.done){x.retry=false;x.message='回到当前棋局啦，接着走吧。';}playPage();};
+ x.boardHost.addEventListener('touchstart',exit,{capture:true,passive:false});
+ x.boardHost.addEventListener('mousedown',exit,{capture:true});
+}
 function bindMoveHistory(x){
  const analysis=app.querySelector('a.analysis-link');if(analysis)analysis.onclick=event=>{if(x.busy)event.preventDefault();};
- app.querySelectorAll('[data-move-index]').forEach(b=>b.onclick=()=>{if(x.busy)return;x.reviewIndex=Number(b.dataset.moveIndex);x.selected=null;playPage();});
+ app.querySelectorAll('[data-move-index]').forEach(b=>b.onclick=()=>{if(x.busy)return;x.reviewIndex=reviewTarget(Number(b.dataset.moveIndex),x.entries,x.runner.chess.fen());x.selected=null;playPage();});
  app.querySelectorAll('[data-history]').forEach(b=>b.onclick=()=>{if(x.busy)return;
   const action=b.dataset.history;
   if(action==='first')x.reviewIndex=-1;
   else if(action==='live')x.reviewIndex=null;
   else if(action==='prev')x.reviewIndex=Math.max(-1,(x.reviewIndex??(x.entries.length-1))-1);
-  else if(action==='next')x.reviewIndex=x.reviewIndex+1>=x.entries.length?null:x.reviewIndex+1;
+  else if(action==='next')x.reviewIndex=x.reviewIndex+1>=x.entries.length?null:reviewTarget(x.reviewIndex+1,x.entries,x.runner.chess.fen());
   x.selected=null;playPage();
  });
 }
@@ -84,9 +93,9 @@ function playPage(){const x=play;const ch=chapters[x.p.chapter-1];const done=x.r
  }else shell(body,'map','play-shell');
  if(!x.boardHost)x.boardHost=$('#board');else if($('#board')!==x.boardHost)$('#board').replaceWith(x.boardHost);
  const reviewing=x.reviewIndex!==null;const fen=reviewing?(x.reviewIndex<0?x.p.fen:x.entries[x.reviewIndex].after):x.displayFen;
- if(reviewing)$('.board-caption span').textContent='正在回看 · 回到当前棋局后继续走棋';
+ if(reviewing)$('.board-caption span').textContent='正在回看 · 点棋盘回到当前棋局';
  const position=fen?new Chess(fen,{skipValidation:true}):x.runner.chess;
- if(!x.board)x.board=lessonBoard(x.boardHost,position,{orientation:createPosition(x.p).turn(),diagram:!!x.p.diagram,onSquare:playSquare,onMove:(from,to)=>{x.selected=from;playSquare(to);}});
+ if(!x.board){x.board=lessonBoard(x.boardHost,position,{orientation:createPosition(x.p).turn(),diagram:!!x.p.diagram,onSquare:playSquare,onMove:(from,to)=>{x.selected=from;playSquare(to);}});bindReviewExit(x);}
  x.board.update(position,{busy:x.busy||reviewing,lastMove:reviewing?(x.entries[x.reviewIndex]||null):x.lastMove,selected:x.selected,done,annotation:reviewing?(x.entries[x.reviewIndex]&&x.entries[x.reviewIndex].verdict!=='reply'?{square:x.entries[x.reviewIndex].to,verdict:x.entries[x.reviewIndex].verdict}:null):x.annotation});
  bindMoveHistory(x);
  $('#restart').onclick=()=>startPuzzle(x.p.id);if(done){$('#again').onclick=()=>startPuzzle(x.p.id);$('#next').onclick=()=>{const ordered=orderedChapterPuzzles(allPuzzles(),x.p.chapter,originals);const ps=chapterScore!=='all'&&puzzleDifficulty(x.p)===Number(chapterScore)?ordered.filter(p=>puzzleDifficulty(p)===Number(chapterScore)):ordered;const i=ps.findIndex(p=>p.id===x.p.id);go(i+1<ps.length?`play/${ps[i+1].id}`:`chapter/${x.p.chapter}`);};}else{$('#hint').disabled=!!x.busy||reviewing;$('#hint').onclick=()=>{if(x.busy)return;x.hints++;x.retry=false;if(x.stage==='question')x.hintShown.push(x.p.hints[0]);else{x.hintShown.push(x.p.hints[Math.min(x.hintShown.length,x.p.hints.length-1)]+`（下一步：${x.runner.nextMove()}）`);const m=position.moves({verbose:true}).find(m=>m.san===x.runner.nextMove());x.selected=m?.from||null;}playPage();};$('#read-prompt').onclick=()=>speak(guidingQuestion(x.p.question)+'。'+x.message);}
